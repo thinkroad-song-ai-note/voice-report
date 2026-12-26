@@ -1117,7 +1117,7 @@
     var labels = keys.map(function (k) { var f = fieldByKey(form, k); return f ? f.label : k; });
     if (labels.length) {
       resultChips.innerHTML = labels.map(function (l) { return '<span class="rchip">' + escHtml(l) + '</span>'; }).join('') +
-        '<span class="rlead">' + (kind === 'field' ? ' 칸에 정리했어요' : '에 정리했어요') + '</span>';
+        '<span class="rlead"> 칸에 정리했어요</span>';
       var r = String(raw || '').replace(/\s+/g, ' ').trim();
       if (r.length > 72) r = r.slice(0, 72) + '…';
       resultRaw.textContent = '방금 들은 말: “' + r + '”';
