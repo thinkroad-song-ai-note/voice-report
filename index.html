@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>말로 쓰는 보고서 — 회의록·출장보고서·업무일지를 말로 뚝딱!</title>
-<meta name="description" content="회의록·출장보고서·업무일지를 말로 채워 한글(.hwpx)과 PDF로 저장하는 무료 음성 공문서 앱. 설치·회원가입 없이, 입력한 내용은 내 기기에서만 처리됩니다.">
+<meta name="description" content="회의록·출장보고서·업무일지 서식을 먼저 띄워 놓고, 아무렇게나 말하면 내용을 분석해 알맞은 칸에 정리해 채워 주는 무료 음성 공문서 앱. 한글(.hwpx)과 PDF로 저장. 입력한 내용은 내 기기에서만 처리됩니다.">
 <meta name="theme-color" content="#0B2545">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,6 +32,8 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></symbol>
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
 </svg>
 
 <header class="app-header">
@@ -52,10 +54,11 @@
 
 <nav class="tabs-bar" aria-label="양식 선택">
   <div class="wrap">
-    <div class="tabs" role="tablist" aria-label="문서 양식 3종">
-      <button type="button" class="tab is-active" role="tab" id="tab-meeting" data-form="meeting" aria-selected="true" aria-controls="panel-meeting"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg>회의록</button>
-      <button type="button" class="tab" role="tab" id="tab-trip" data-form="trip" aria-selected="false" aria-controls="panel-trip" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-plane"/></svg>출장보고서</button>
-      <button type="button" class="tab" role="tab" id="tab-daily" data-form="daily" aria-selected="false" aria-controls="panel-daily" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>업무일지</button>
+    <div class="tabs" role="tablist" aria-label="문서 양식 3종과 설정">
+      <button type="button" class="tab is-active" role="tab" id="tab-meeting" data-form="meeting" data-tab="meeting" aria-selected="true" aria-controls="panel-meeting"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><span>회의록</span></button>
+      <button type="button" class="tab" role="tab" id="tab-trip" data-form="trip" data-tab="trip" aria-selected="false" aria-controls="panel-trip" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-plane"/></svg><span>출장보고서</span></button>
+      <button type="button" class="tab" role="tab" id="tab-daily" data-form="daily" data-tab="daily" aria-selected="false" aria-controls="panel-daily" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>업무일지</span></button>
+      <button type="button" class="tab tab-settings" role="tab" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="panel-settings" tabindex="-1" aria-label="설정"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>설정</span></button>
     </div>
   </div>
 </nav>
@@ -67,7 +70,7 @@
     <div class="voice-top">
       <div class="voice-copy">
         <h2 id="voiceTitle">말로 채우기</h2>
-        <p class="voice-desc" id="voiceDesc">큰 마이크를 누르고 항목 이름과 함께 말하면, 알맞은 칸에 차곡차곡 들어가요.</p>
+        <p class="voice-desc">큰 마이크를 누르고 <strong>아무렇게나</strong> 말씀하세요. 서식의 알맞은 칸에 자동으로 정리해 드려요.</p>
       </div>
       <button type="button" id="bigMic" class="big-mic" aria-label="전체 말로 채우기 시작" aria-pressed="false">
         <svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-mic"/></svg>
@@ -76,86 +79,93 @@
     <div class="voice-status" id="voiceStatus" role="status" aria-live="polite" data-kind="idle">마이크를 누르고 말씀하세요</div>
     <p class="voice-hint" id="voiceHint"></p>
     <div class="live" id="liveText" aria-live="polite" hidden></div>
+    <div class="result-bar" id="resultBar" aria-live="polite" hidden>
+      <div class="result-chips" id="resultChips"></div>
+      <p class="result-raw" id="resultRaw"></p>
+    </div>
     <div class="notice" id="unsupportedNotice" hidden>
-      <strong>이 브라우저는 음성 인식을 지원하지 않아요.</strong> 크롬(Chrome)·웨일·엣지 최신 버전에서 마이크 버튼을 쓸 수 있어요. 지금도 모든 칸을 키보드로 직접 채우거나, 아래 <strong>‘받아쓴 글로 붙여넣기’</strong>에 받아쓴 글을 붙여넣으면 항목별로 똑같이 나눠 드려요.
+      <strong>이 브라우저는 음성 인식을 지원하지 않아요.</strong> 크롬(Chrome)·웨일·엣지 최신 버전에서 마이크 버튼을 쓸 수 있어요. 지금도 서식의 칸을 눌러 키보드로 채우거나, 아래 <strong>‘받아쓴 글로 붙여넣기’</strong>에 받아쓴 글을 붙여넣으면 똑같이 분석해 알맞은 칸에 정리해 드려요.
     </div>
     <details class="paste" id="pasteBox">
       <summary>음성 인식이 안 되나요? 받아쓴 글로 붙여넣기</summary>
       <div class="paste-body">
         <label class="sr-only" for="pasteText">받아쓴 글 붙여넣기</label>
-        <textarea id="pasteText" rows="4" placeholder="항목 이름과 함께 받아쓴 글을 붙여넣으세요. 예) 회의명은 12월 정기 운영위원회의, 일시는 12월 26일 오후 3시, 장소는 본관 3층 회의실, 참석자는 김민수 박지영 이철호…"></textarea>
+        <textarea id="pasteText" rows="4" placeholder="아무렇게나 받아쓴 글을 그대로 붙여넣으세요."></textarea>
         <div class="paste-actions">
-          <button type="button" class="btn btn-soft" id="distributeBtn"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>항목별로 나누기</button>
+          <button type="button" class="btn btn-soft" id="distributeBtn"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>자동으로 분석·정리하기</button>
         </div>
       </div>
     </details>
   </section>
 
-  <!-- 나눠 담기 결과 -->
-  <div class="parse-result" id="parseResult" hidden>
-    <div class="parse-summary" id="parseSummary"></div>
-    <div class="leftover" id="leftoverBox" hidden>
-      <p class="leftover-title">어느 칸에 넣을지 못 정한 문장이에요. 넣을 칸을 눌러 주세요.</p>
-      <div id="leftoverList"></div>
-    </div>
-  </div>
-
-  <!-- ② 양식 3종 패널 -->
+  <!-- ② 양식 3종: 실제 서식 문서(표) -->
   <section class="form-panel" id="panel-meeting" role="tabpanel" aria-labelledby="tab-meeting" data-form="meeting">
-    <div class="card form-card">
-      <div class="form-head">
-        <div>
-          <h2>회의록</h2>
-          <p>회의명·일시·참석자와 안건, 논의·결정·후속 조치를 회의록 표로 정리해요.</p>
-        </div>
-        <div class="form-tools">
-          <button type="button" class="btn btn-ghost" data-act="sample" data-form="meeting"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>예시 채우기</button>
-          <button type="button" class="btn btn-ghost" data-act="reset" data-form="meeting"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>초기화</button>
-        </div>
+    <div class="doc-tools">
+      <div class="doc-tools-btns">
+        <button type="button" class="btn btn-ghost btn-sm" data-act="sample" data-form="meeting">예시 채우기</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="reset" data-form="meeting">초기화</button>
       </div>
-      <div class="fields" data-fields="meeting"></div>
-      <p class="save-note"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>입력한 내용은 이 기기에 자동 저장돼요. 새로고침해도 그대로 남습니다.</p>
+      <div class="doc-tools-btns">
+        <button type="button" class="btn btn-soft btn-sm" data-act="save-history" data-form="meeting">기록 저장</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="history" data-form="meeting"><svg class="ic" aria-hidden="true"><use href="#i-history"/></svg>지난 기록 <span class="hcount" data-hist-count>0</span></button>
+      </div>
     </div>
+    <article class="paper" id="paper-meeting" aria-label="회의록 서식"></article>
   </section>
 
   <section class="form-panel" id="panel-trip" role="tabpanel" aria-labelledby="tab-trip" data-form="trip" hidden>
-    <div class="card form-card">
-      <div class="form-head">
-        <div>
-          <h2>출장보고서</h2>
-          <p>출장 기간·장소·목적과 활동, 성과, 후속 조치를 출장보고서 표로 정리해요.</p>
-        </div>
-        <div class="form-tools">
-          <button type="button" class="btn btn-ghost" data-act="sample" data-form="trip"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>예시 채우기</button>
-          <button type="button" class="btn btn-ghost" data-act="reset" data-form="trip"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>초기화</button>
-        </div>
+    <div class="doc-tools">
+      <div class="doc-tools-btns">
+        <button type="button" class="btn btn-ghost btn-sm" data-act="sample" data-form="trip">예시 채우기</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="reset" data-form="trip">초기화</button>
       </div>
-      <div class="fields" data-fields="trip"></div>
-      <p class="save-note"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>입력한 내용은 이 기기에 자동 저장돼요. 새로고침해도 그대로 남습니다.</p>
+      <div class="doc-tools-btns">
+        <button type="button" class="btn btn-soft btn-sm" data-act="save-history" data-form="trip">기록 저장</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="history" data-form="trip"><svg class="ic" aria-hidden="true"><use href="#i-history"/></svg>지난 기록 <span class="hcount" data-hist-count>0</span></button>
+      </div>
     </div>
+    <article class="paper" id="paper-trip" aria-label="출장보고서 서식"></article>
   </section>
 
   <section class="form-panel" id="panel-daily" role="tabpanel" aria-labelledby="tab-daily" data-form="daily" hidden>
-    <div class="card form-card">
-      <div class="form-head">
-        <div>
-          <h2>업무일지</h2>
-          <p>오늘 한 일, 마친 일, 진행 중인 일과 이슈, 내일 계획을 업무일지 표로 정리해요.</p>
-        </div>
-        <div class="form-tools">
-          <button type="button" class="btn btn-ghost" data-act="sample" data-form="daily"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>예시 채우기</button>
-          <button type="button" class="btn btn-ghost" data-act="reset" data-form="daily"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>초기화</button>
-        </div>
+    <div class="doc-tools">
+      <div class="doc-tools-btns">
+        <button type="button" class="btn btn-ghost btn-sm" data-act="sample" data-form="daily">예시 채우기</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="reset" data-form="daily">초기화</button>
       </div>
-      <div class="fields" data-fields="daily"></div>
-      <p class="save-note"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>입력한 내용은 이 기기에 자동 저장돼요. 새로고침해도 그대로 남습니다.</p>
+      <div class="doc-tools-btns">
+        <button type="button" class="btn btn-soft btn-sm" data-act="save-history" data-form="daily">기록 저장</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="history" data-form="daily"><svg class="ic" aria-hidden="true"><use href="#i-history"/></svg>지난 기록 <span class="hcount" data-hist-count>0</span></button>
+      </div>
+    </div>
+    <article class="paper" id="paper-daily" aria-label="업무일지 서식"></article>
+  </section>
+
+  <!-- 설정 -->
+  <section class="form-panel settings-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <div class="card settings-card">
+      <h2>미리 세팅</h2>
+      <p class="settings-desc">소속과 성명을 저장해 두면 <strong>출장보고서·업무일지</strong> 서식의 ‘소속/성명’ 칸에 자동으로 채워져요. 말로 다른 소속·성명을 말하면 그 내용으로 바뀝니다.</p>
+      <div class="set-field">
+        <label for="setOrg">소속</label>
+        <input id="setOrg" type="text" inputmode="text" placeholder="예) 교수학습지원팀" autocomplete="organization" maxlength="40">
+      </div>
+      <div class="set-field">
+        <label for="setName">성명</label>
+        <input id="setName" type="text" inputmode="text" placeholder="예) 홍길동" autocomplete="name" maxlength="20">
+      </div>
+      <div class="set-preview">‘소속/성명’ 칸 미리보기: <strong id="setPreview">—</strong></div>
+      <div class="settings-actions">
+        <button type="button" class="btn btn-teal" id="saveSettings"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>저장</button>
+        <button type="button" class="btn btn-ghost" id="backToForm">서식으로 돌아가기</button>
+      </div>
     </div>
   </section>
 
   <!-- ③ 문서로 저장 -->
   <section class="card out-card" id="outCard" aria-labelledby="outTitle">
     <h2 id="outTitle"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>문서로 저장하기</h2>
-    <p class="out-desc">지금 화면에 적은 내용 그대로 표 모양이 살아 있는 한글 문서(.hwpx)와 A4 인쇄용 PDF로 저장할 수 있어요. 모두 내 기기 안에서 만들어집니다.</p>
+    <p class="out-desc">지금 서식에 적은 내용 그대로 표 모양이 살아 있는 한글 문서(.hwpx)와 A4 인쇄용 PDF로 저장할 수 있어요. 저장하면 ‘지난 기록’에도 자동으로 담겨요. 모두 내 기기 안에서 만들어집니다.</p>
     <div class="out-btns">
       <button type="button" class="out-btn hwpx" id="downloadHwpx">
         <span class="ic-wrap" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><use href="#i-doc"/></svg></span>
@@ -170,7 +180,7 @@
 
   <p class="privacy-note">
     <svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>
-    <span>모든 문서는 내 기기에서만 처리됩니다. 입력한 내용은 서버로 보내지 않고 이 브라우저에만 임시 저장돼요. <a href="privacy.html">개인정보처리방침</a></span>
+    <span>모든 문서는 내 기기에서만 처리됩니다. 입력한 내용은 서버로 보내지 않고 이 브라우저에만 자동 저장돼요. <a href="privacy.html">개인정보처리방침</a></span>
   </p>
 
   <!-- ④ 스마트스토어 안내 카드 -->
@@ -213,6 +223,28 @@
   <div class="modal-foot">
     <button type="button" class="btn btn-ghost" id="closePreviewBottom">닫기</button>
     <button type="button" class="btn btn-teal" id="printBtn"><svg class="ic" aria-hidden="true"><use href="#i-print"/></svg>PDF 저장 / 인쇄</button>
+  </div>
+</div>
+
+<!-- 지난 기록 모달 -->
+<div class="modal modal-light" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyTitle" hidden>
+  <div class="modal-head">
+    <h2 id="historyTitle">지난 기록</h2>
+    <span class="pill" id="historyCountPill">0건</span>
+    <button type="button" class="modal-close" id="closeHistoryTop" aria-label="지난 기록 닫기"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="modal-body history-body">
+    <div class="hist-filter" id="histFilter" role="tablist" aria-label="양식별 보기">
+      <button type="button" class="hfilter is-active" data-filter="all" role="tab" aria-selected="true">전체</button>
+      <button type="button" class="hfilter" data-filter="meeting" role="tab" aria-selected="false">회의록</button>
+      <button type="button" class="hfilter" data-filter="trip" role="tab" aria-selected="false">출장보고서</button>
+      <button type="button" class="hfilter" data-filter="daily" role="tab" aria-selected="false">업무일지</button>
+    </div>
+    <div id="historyList" class="history-list"></div>
+    <p class="history-empty" id="historyEmpty" hidden>아직 저장된 기록이 없어요. 한글(.hwpx) 저장·PDF 인쇄 또는 ‘기록 저장’을 누르면 여기에 쌓여요.</p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn btn-ghost" id="closeHistoryBottom">닫기</button>
   </div>
 </div>
 
