@@ -1,6 +1,8 @@
-/* 말로 쓰는 보고서 v2 — 앱 로직
+/* 말로 쓰는 보고서 v3 — 앱 로직
  *   · 처음부터 진짜 표 서식(문서 종이)을 띄우고, 칸을 눌러 직접 수정 / 라벨 🎤로 칸별 음성 입력
  *   · 자유 발화(아무렇게나 말해도) 규칙 기반 분석·분류·문장 정리 (AI API 없음 · 0원)
+ *   · v3: 녹음 중에는 표 셀을 건드리지 않고 미리보기만 → ‘말하기 끝 · 정리하기’를 누르면 딱 한 번 분석·반영
+ *         Android Chrome의 누적 접두사·중복 finalized 문장은 겹침 제거·연속 중복 정리로 차단
  *   · 소속/성명 미리 세팅, 지난 기록(localStorage · 최대 50건)
  * 서버 없음 · 외부 요청 없음 · 외부 라이브러리 없음
  */
@@ -139,7 +141,7 @@
   var state = { tab: 'meeting', formId: FORMS[0].id, values: {}, settings: { org: '', name: '' } };
   FORMS.forEach(function (f) { state.values[f.id] = {}; });
 
-  var voice = { mode: null, fieldKey: null, rec: null, want: false, restarts: 0, transcript: '', fieldFirst: false, filledAll: [] };
+  var voice = { mode: null, fieldKey: null, rec: null, want: false, stopPending: false, restarts: 0, transcript: '', interim: '', fieldFirst: false, filledAll: [], stopTimer: null, error: null };
   var saveTimer = null;
   var history = [];
   var historyFilter = 'all';
@@ -148,7 +150,7 @@
      DOM
      ========================================================================= */
   var $ = function (id) { return document.getElementById(id); };
-  var voiceCard, bigMic, voiceStatus, voiceHint, liveText, resultBar, resultChips, resultRaw, unsupportedNotice, pasteBox, pasteText, distributeBtn;
+  var voiceCard, bigMic, bigMicText, voiceStatus, voiceHint, liveText, resultBar, resultChips, resultRaw, unsupportedNotice, pasteBox, pasteText, distributeBtn;
   var downloadBtn, openPreviewBtn, previewModal, previewSheet, printArea, modalBody, printBtn;
   var historyModal, historyList, historyEmpty, historyCountPill;
   var toast;
@@ -1274,8 +1276,87 @@
   }
 
   /* =========================================================================
-     음성 인식 (Web Speech API, ko-KR)
+     음성 인식 (Web Speech API, ko-KR) — v3
+       · 녹음 중에는 표 셀을 절대 건드리지 않는다. 들리는 글은 미리보기 상자에만 보여 준다.
+       · 사용자가 ‘말하기 끝 · 정리하기’를 누르면 중복을 걷어 낸 최종 텍스트로 딱 한 번 분석·반영한다.
+       · Android Chrome의 누적 접두사·중복 finalized 문장은 겹침 제거·연속 중복 정리로 걸러 낸다.
      ========================================================================= */
+  function speechKey(w) {
+    return String(w == null ? '' : w).replace(/[\s.,!?;:'"“”‘’()\[\]{}…~·\-]+/g, '').toLowerCase();
+  }
+  // 바로 이어서 반복되는 같은 단어·같은 구(句) 묶음을 하나만 남긴다. (“업무 업무 업무” → “업무”)
+  function collapseSpeechDup(text) {
+    var s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    var toks = s.split(' ');
+    var changed = true, guard = 0;
+    while (changed && guard++ < 200) {
+      changed = false;
+      var n = toks.length;
+      for (var len = Math.floor(n / 2); len >= 1 && !changed; len--) {
+        for (var st = 0; st + 2 * len <= n; st++) {
+          var same = true;
+          for (var j = 0; j < len; j++) {
+            if (speechKey(toks[st + j]) !== speechKey(toks[st + len + j])) { same = false; break; }
+          }
+          if (same) { toks.splice(st + len, len); changed = true; break; }
+        }
+      }
+    }
+    return toks.join(' ');
+  }
+  function tokensContain(hay, needle) {
+    if (!needle.length || needle.length > hay.length) return false;
+    for (var i = 0; i + needle.length <= hay.length; i++) {
+      var ok = true;
+      for (var j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) { ok = false; break; }
+      if (ok) return true;
+    }
+    return false;
+  }
+  function tokensStartWith(arr, prefix) {
+    if (prefix.length > arr.length) return false;
+    for (var i = 0; i < prefix.length; i++) if (arr[i] !== prefix[i]) return false;
+    return true;
+  }
+  // 들려온 새 조각(piece)을 지금까지의 텍스트(base) 뒤에 안전하게 합친다.
+  //  · 이미 들어 있는 조각·접두사·접미사 중복이면 버림
+  //  · 직전 전체가 새 조각의 앞부분이면(누적 스냅숏 “오늘” → “오늘 업무”) 새 스냅숏으로 대체
+  //  · 접미사와 접두사가 겹치면 겹치는 부분을 떼고 뒷부분만 붙임(longest suffix-prefix overlap)
+  //  · 마지막으로 연속 중복 단어/구를 접는다
+  function mergeSpeechText(base, piece) {
+    var ba = collapseSpeechDup(base);
+    var pi = collapseSpeechDup(piece);
+    if (!pi) return ba;
+    if (!ba) return pi;
+    if (speechKey(ba) === speechKey(pi)) return ba;
+    var bw = ba.split(' ');
+    var pw = pi.split(' ');
+    var bk = bw.map(speechKey);
+    var pk = pw.map(speechKey);
+    if (tokensContain(bk, pk)) return ba;                              // 이미 들어 있는 조각이면 버리기
+    if (pk.length > bk.length && tokensStartWith(pk, bk)) return pi;   // 누적 스냅숏이면 새 것으로 대체
+    var max = Math.min(bk.length, pk.length);
+    var k = 0;
+    for (var len = max; len >= 1; len--) {
+      var ok = true;
+      for (var j = 0; j < len; j++) if (bk[bk.length - len + j] !== pk[j]) { ok = false; break; }
+      if (ok) { k = len; break; }
+    }
+    if (k >= pk.length) return ba;                                     // 조각 전체가 이미 겹쳐 있음
+    if (k > 0) return collapseSpeechDup(bw.concat(pw.slice(k)).join(' '));
+    return collapseSpeechDup(ba + ' ' + pi);
+  }
+  function combineSpeech(finalText, interimText) {
+    return collapseSpeechDup(mergeSpeechText(finalText, interimText));
+  }
+  // 문장부호 없이 들어오는 음성 인식 결과에 어미(…어요/…합니다 등) 뒤 마침표를 넣어 문장으로 나눠 준다.
+  // 분석기가 말을 문장 단위로 나눠 읽을 수 있게 하기 위한 것이고, 화면에 보여 주는 말은 그대로 둔다.
+  function markSpeechBoundaries(text) {
+    var s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    return s.replace(/((?:어요|아요|여요|해요|예요|이에요|네요|군요|지요|고요|구요|래요|대요|까요|습니다|합니다|됩니다|입니다|있습니다|없습니다|아닙니다|랍니다|이다|한다|했다|됐다|갔다|왔다|있다|없다))(?=\s+)/g, '$1.');
+  }
+
   function setVoiceStatus(text, kind) {
     voiceStatus.textContent = text;
     voiceStatus.dataset.kind = kind || 'idle';
@@ -1290,7 +1371,7 @@
   function showFieldLive(key, text) {
     var el = document.querySelector('#paper-' + state.formId + ' .cell-live[data-live="' + key + '"]');
     if (!el) return;
-    if (text) { el.hidden = false; el.textContent = '듣는 중: ' + text; }
+    if (text) { el.hidden = false; el.textContent = '듣는 중(정지 후 반영): ' + text; }
     else { el.hidden = true; el.textContent = ''; }
   }
   function markActiveMic() {
@@ -1298,53 +1379,165 @@
     for (var i = 0; i < ths.length; i++) {
       var th = ths[i];
       var btn = th.querySelector('.lbl-mic');
+      var txt = th.querySelector('.lbl-text');
       var inCur = th.closest('.paper').id === 'paper-' + state.formId;
       var on = inCur && voice.mode === 'field' && th.dataset.lbl === voice.fieldKey;
       th.classList.toggle('is-rec', on);
-      if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (btn) {
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        var label = txt ? txt.textContent : '';
+        btn.setAttribute('aria-label', on ? label + ' 칸 말하기 끝 · 정리하기' : label + ' 칸에 말로 입력');
+      }
     }
     bigMic.classList.toggle('is-rec', voice.mode === 'all');
     bigMic.classList.toggle('is-disabled', !speechSupported);
+    if (voiceCard) voiceCard.classList.toggle('mic-rec', voice.mode === 'all');
+    if (bigMicText) bigMicText.hidden = voice.mode !== 'all';
   }
   function setListeningUI() {
     document.body.classList.add('is-listening');
     bigMic.setAttribute('aria-pressed', voice.mode === 'all' ? 'true' : 'false');
-    bigMic.setAttribute('aria-label', voice.mode === 'all' ? '말 듣기 멈추기' : '전체 말로 채우기 시작');
+    bigMic.setAttribute('aria-label', voice.mode === 'all' ? '말하기 끝 · 정리하기' : '전체 말로 채우기 시작');
     if (voice.mode === 'all') {
-      setVoiceStatus('듣고 있어요… 다 말씀하셨으면 마이크를 다시 눌러 멈춰 주세요', 'live');
+      setVoiceStatus('듣고 있어요… 다 말씀하셨으면 ‘말하기 끝 · 정리하기’를 누르세요', 'live');
     } else if (voice.mode === 'field') {
       var f = fieldByKey(currentForm(), voice.fieldKey);
-      setVoiceStatus('‘' + (f ? f.label : '') + '’ 칸에 듣고 있어요… 말씀하시면 이 칸을 새로 씁니다', 'live');
+      setVoiceStatus('‘' + (f ? f.label : '') + '’ 칸에 듣고 있어요… 말씀을 마치고 라벨의 ‘말하기 끝’을 누르면 정리해 넣어요', 'live');
     }
     markActiveMic();
   }
-  function resetVoiceUI() {
+  function resetVoiceUI(keepStatus) {
     document.body.classList.remove('is-listening');
     bigMic.setAttribute('aria-pressed', 'false');
     bigMic.setAttribute('aria-label', '전체 말로 채우기 시작');
+    if (bigMicText) bigMicText.hidden = true;
     markActiveMic();
     var lives = document.querySelectorAll('.cell-live');
     for (var i = 0; i < lives.length; i++) { lives[i].hidden = true; lives[i].textContent = ''; }
     if (voice.transcript) renderLive(voice.transcript, ''); else { liveText.hidden = true; liveText.innerHTML = ''; }
-    setVoiceStatus(speechSupported ? '마이크를 누르고 말씀하세요' : '이 브라우저에서는 음성 인식을 쓸 수 없어요', 'idle');
+    if (!keepStatus) setVoiceStatus(speechSupported ? '마이크를 누르고 말씀하세요' : '이 브라우저에서는 음성 인식을 쓸 수 없어요', speechSupported ? 'idle' : 'error');
   }
   function detach(rec) {
     if (!rec) return;
     rec.onstart = null; rec.onresult = null; rec.onerror = null; rec.onend = null;
   }
+  // 녹음을 취소한다(결과 반영 안 함) — 탭 이동, 다른 마이크 시작 등
   function stopVoice() {
-    voice.want = false;
+    clearTimeout(voice.stopTimer);
+    voice.want = false; voice.stopPending = false;
     var rec = voice.rec; voice.rec = null;
-    voice.mode = null; voice.fieldKey = null;
+    voice.mode = null; voice.fieldKey = null; voice.interim = '';
     detach(rec);
     if (rec) { try { rec.stop(); } catch (e) {} }
     resetVoiceUI();
   }
   function handleSpeechError(code) {
+    voice.error = code;
     if (code !== 'no-speech' && code !== 'aborted') voice.want = false;
     setVoiceStatus(SPEECH_ERRORS[code] || ('음성 인식 중 문제가 생겼어요 (' + code + '). 다시 시도하거나 받아쓰기 붙여넣기를 이용해 주세요.'), 'error');
     if (code === 'no-speech') showToast('소리가 잘 들리지 않았어요. 다시 말씀해 주세요.');
     else if (code !== 'aborted') showToast('음성 인식에 문제가 생겼어요. 안내를 확인해 주세요.');
+  }
+  // 사용자가 정지 버튼(‘말하기 끝 · 정리하기’ / 칸 라벨 🎤의 ‘말하기 끝’)을 누르면
+  // 그때까지 들린 내용을 멈추고, onend에서 딱 한 번 정리해 반영한다.
+  function requestStopVoice() {
+    if (!voice.rec || !voice.want) return;
+    voice.want = false;
+    voice.stopPending = true;
+    var rec = voice.rec;
+    setVoiceStatus('말하기를 마치고 정리하는 중…', 'live');
+    clearTimeout(voice.stopTimer);
+    voice.stopTimer = setTimeout(function () {
+      if (voice.rec === rec && voice.stopPending) {
+        detach(rec);
+        finishVoiceSession(true);
+      }
+    }, 900);
+    try { rec.stop(); } catch (e) {
+      detach(rec);
+      finishVoiceSession(true);
+    }
+  }
+  // onresult: 표 셀은 절대 건드리지 않고, 들리는 글만 합쳐 미리보기에 보여 준다.
+  // Android Chrome이 ev.results를 매번 전부 다시 보내므로 모든 항목을 훑되, 겹침·중복은 mergeSpeechText가 버린다.
+  function onSpeechResult(rec, fieldKey) {
+    return function (ev) {
+      if (voice.rec !== rec) return;
+      var rs = (ev && ev.results) || [];
+      var interim = '';
+      for (var i = 0; i < rs.length; i++) {
+        var res = rs[i];
+        if (!res) continue;
+        var t = (res[0] && res[0].transcript || '').trim();
+        if (!t) continue;
+        if (res.isFinal) voice.transcript = mergeSpeechText(voice.transcript, t);
+        else interim = mergeSpeechText(interim, t);
+      }
+      voice.interim = collapseSpeechDup(interim);
+      var combined = mergeSpeechText(voice.transcript, voice.interim);
+      var rest = '';
+      if (combined.length > voice.transcript.length && combined.indexOf(voice.transcript) === 0) {
+        rest = combined.slice(voice.transcript.length).trim();
+      } else if (!voice.transcript) {
+        rest = combined;
+      }
+      renderLive(voice.transcript, rest);
+      if (fieldKey) showFieldLive(fieldKey, combined);
+    };
+  }
+  function onSpeechEnd(rec) {
+    return function () {
+      if (voice.rec !== rec) return;
+      if (voice.stopPending) { finishVoiceSession(true); return; }
+      // Android 침묵 타임아웃으로 세션이 끊겼을 때: 남은 interim을 final에 안전하게 합쳐 두고 자동 재시작
+      voice.transcript = combineSpeech(voice.transcript, voice.interim);
+      voice.interim = '';
+      if (voice.want && voice.restarts < 60) {
+        voice.restarts++;
+        renderLive(voice.transcript, '');
+        try { rec.start(); return; } catch (e) { /* 아래에서 마무리 */ }
+      }
+      var shouldApply = voice.want;
+      voice.want = false;
+      finishVoiceSession(shouldApply);
+    };
+  }
+  // 녹음이 끝난 뒤 딱 한 번: 남은 interim 합치기 → 연속 중복 정리 → 서식에 반영
+  function finishVoiceSession(apply) {
+    clearTimeout(voice.stopTimer);
+    var mode = voice.mode, fieldKey = voice.fieldKey;
+    var form = currentForm();
+    var text = combineSpeech(voice.transcript, voice.interim);
+    voice.transcript = text; voice.interim = '';
+    voice.rec = null; voice.want = false; voice.stopPending = false;
+    voice.mode = null; voice.fieldKey = null;
+    resetVoiceUI(true);
+    if (apply) {
+      if (!text) {
+        setVoiceStatus(speechSupported ? '들은 말이 없어요. 마이크를 누르고 다시 말씀해 주세요' : '이 브라우저에서는 음성 인식을 쓸 수 없어요', speechSupported ? 'idle' : 'error');
+        showToast('들은 내용이 없어요. 마이크를 누르고 다시 말씀해 주세요.');
+        return;
+      }
+      if (mode === 'field' && fieldKey) {
+        var fd = fieldByKey(form, fieldKey);
+        if (fd) {
+          showFieldLive(fieldKey, '');
+          commitFieldDictation(form, fd, text);
+          setVoiceStatus('‘' + fd.label + '’ 칸에 정리해서 넣었어요. 다시 말하려면 🎤를 누르세요', 'idle');
+        }
+        return;
+      }
+      var filled = applyAnalysis(markSpeechBoundaries(text), { scroll: true, raw: text });
+      if (filled && filled.length) {
+        setVoiceStatus('말씀하신 내용을 정리해서 넣었어요. 다시 말하려면 마이크를 누르세요', 'idle');
+      } else {
+        setVoiceStatus('정리할 내용을 찾지 못했어요. 조금 더 구체적으로 말씀해 보세요', 'error');
+        showToast('정리할 내용을 찾지 못했어요. 다시 말해 보세요.');
+      }
+      return;
+    }
+    if (voice.error) return;   // 오류 안내 문구는 그대로 둔다
+    setVoiceStatus(speechSupported ? '마이크를 누르고 말씀하세요' : '이 브라우저에서는 음성 인식을 쓸 수 없어요', speechSupported ? 'idle' : 'error');
   }
   function showUnsupported() {
     unsupportedNotice.hidden = false;
@@ -1382,31 +1575,39 @@
     return tidyReport(raw);
   }
 
+  // 문장부호 없이 들어오는 음성 인식 결과를 어미(…어요/…합니다 등) 뒤의 공백에서도 문장으로 나눈다.
+  function splitSpokenSentences(text) {
+    var out = splitSentences(markSpeechBoundaries(text));
+    if (!out.length) out = [String(text || '').trim()];
+    return out.filter(Boolean);
+  }
+
+  // 칸별 🎤: 녹음을 마치고 정지했을 때 모인 최종 텍스트를 칸에 딱 한 번만 반영한다.
   function commitFieldDictation(form, fd, text) {
     var cur = String(state.values[form.id][fd.key] || '').trim();
     var first = voice.fieldFirst;
     voice.fieldFirst = false;
-    var line = cleanForField(fd, text);
-    if (!line) return;
-    // 날짜 칸에 이어 말할 때 시간만 말하면, 앞서 적힌 날짜를 그대로 쓴다
-    if (fd.type === 'date' && !first && cur) {
-      var tm2 = extractTemporal(String(text || ''), new Date());
-      if (!tm2.dateDisp && !tm2.span) {
-        var dm = cur.match(/\d{4}년 \s*\d{1,2}월 \s*\d{1,2}일\([월화수목금토일]\)/);
-        if (dm) {
-          if (tm2.range) line = dm[0] + ' ' + tm2.range;
-          else if (tm2.time) line = dm[0] + ' ' + tm2.time;
-        }
-      }
-    }
+    var parts = splitSpokenSentences(text);
+    if (!parts.length) parts = [text];
+    var lines = [];
+    parts.forEach(function (p) {
+      var line = cleanForField(fd, p);
+      if (line) lines.push(line);
+    });
+    if (!lines.length) return;
     var next;
-    if (first) {
-      next = fd.long ? (fd.key === 'actions' ? line : '- ' + line) : line;
-    } else if (fd.long) {
-      var add = fd.key === 'actions' ? line : '- ' + line;
-      next = cur ? cur + '\n' + add : add;
+    if (fd.long) {
+      var adds = lines.map(function (l) { return fd.key === 'actions' ? l : '- ' + l; });
+      if (first) {
+        next = adds.join('\n');
+      } else {
+        var have = cur ? cur.split('\n') : [];
+        adds.forEach(function (a) { if (have.indexOf(a) < 0) have.push(a); });
+        next = have.join('\n');
+      }
     } else {
-      next = cur ? cur + ', ' + line : line;
+      var joined = lines.join(', ');
+      next = first ? joined : (cur ? cur + ', ' + joined : joined);
     }
     setFieldValue(form.id, fd.key, next);
     flashCell(form.id, fd.key);
@@ -1416,10 +1617,10 @@
 
   function startAllMic() {
     if (!needSpeech()) return;
-    if (voice.mode === 'all' && voice.want) { stopVoice(); return; }
+    if (voice.mode === 'all' && (voice.want || voice.stopPending)) { if (voice.want) requestStopVoice(); return; }
     stopVoice();
-    voice.mode = 'all'; voice.want = true; voice.fieldKey = null;
-    voice.restarts = 0; voice.transcript = ''; voice.fieldFirst = false; voice.filledAll = [];
+    voice.mode = 'all'; voice.want = true; voice.stopPending = false; voice.fieldKey = null;
+    voice.restarts = 0; voice.transcript = ''; voice.interim = ''; voice.fieldFirst = false; voice.filledAll = []; voice.error = null;
     liveText.hidden = true; liveText.innerHTML = '';
     hideResult();
     setVoiceStatus('마이크를 준비하고 있어요…', 'live');
@@ -1432,51 +1633,25 @@
     rec.maxAlternatives = 1;
 
     rec.onstart = function () { if (voice.rec === rec) setListeningUI(); };
-    rec.onresult = function (ev) {
-      if (voice.rec !== rec) return;
-      var interim = '';
-      for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        var res = ev.results[i];
-        var t = (res[0] && res[0].transcript || '').trim();
-        if (res.isFinal) {
-          if (t) {
-            voice.transcript += (voice.transcript ? ' ' : '') + t;
-            var filledNow = applyAnalysis(voice.transcript, { scroll: true, raw: t, quiet: true });
-            (filledNow || []).forEach(function (k) { if (voice.filledAll.indexOf(k) < 0) voice.filledAll.push(k); });
-            var fNow = currentForm();
-            var ordered = fNow.fields.map(function (fd) { return fd.key; }).filter(function (k) { return voice.filledAll.indexOf(k) >= 0; });
-            showResult(t, fNow, ordered);
-          }
-        } else interim += t + ' ';
-      }
-      renderLive(voice.transcript, interim.trim());
-    };
+    rec.onresult = onSpeechResult(rec, null);      // 녹음 중에는 표 셀을 건드리지 않는다
     rec.onerror = function (ev) { if (voice.rec === rec) handleSpeechError(ev.error); };
-    rec.onend = function () {
-      if (voice.rec !== rec) return;
-      if (voice.want && voice.restarts < 60) {
-        voice.restarts++;
-        try { rec.start(); return; } catch (e) { voice.want = false; }
-      }
-      voice.rec = null; voice.mode = null; voice.fieldKey = null;
-      resetVoiceUI();
-    };
+    rec.onend = onSpeechEnd(rec);
     try { rec.start(); } catch (e) { handleSpeechError('start-failed'); }
     setListeningUI();
   }
 
   function startFieldMic(key) {
     if (!needSpeech()) return;
-    if (voice.mode === 'field' && voice.fieldKey === key && voice.want) { stopVoice(); return; }
+    if (voice.mode === 'field' && voice.fieldKey === key && (voice.want || voice.stopPending)) { if (voice.want) requestStopVoice(); return; }
     stopVoice();
     var form = currentForm();
     var fd = fieldByKey(form, key);
     if (!fd) return;
-    voice.mode = 'field'; voice.want = true; voice.fieldKey = key; voice.restarts = 0; voice.fieldFirst = true;
-    voice.transcript = '';
+    voice.mode = 'field'; voice.want = true; voice.stopPending = false; voice.fieldKey = key; voice.restarts = 0; voice.fieldFirst = true;
+    voice.transcript = ''; voice.interim = ''; voice.error = null;
     liveText.hidden = true; liveText.innerHTML = '';
     hideResult();
-    setVoiceStatus('‘' + fd.label + '’ 칸에 듣고 있어요… 말씀하시면 이 칸을 새로 씁니다', 'live');
+    setVoiceStatus('‘' + fd.label + '’ 칸에 듣고 있어요… 말씀을 마치고 라벨의 ‘말하기 끝’을 누르면 정리해 넣어요', 'live');
 
     var rec = new SR();
     voice.rec = rec;
@@ -1486,33 +1661,9 @@
     rec.maxAlternatives = 1;
 
     rec.onstart = function () { if (voice.rec === rec) setListeningUI(); };
-    rec.onresult = function (ev) {
-      if (voice.rec !== rec) return;
-      var interim = '';
-      for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        var res = ev.results[i];
-        var t = (res[0] && res[0].transcript || '').trim();
-        if (res.isFinal) {
-          if (t) {
-            voice.transcript += (voice.transcript ? ' ' : '') + t;
-            commitFieldDictation(form, fd, t);
-            showFieldLive(key, '');
-          }
-        } else interim += t + ' ';
-      }
-      if (interim.trim()) showFieldLive(key, interim.trim());
-      renderLive(voice.transcript, interim.trim());
-    };
+    rec.onresult = onSpeechResult(rec, key);      // 녹음 중에는 해당 칸의 값을 건드리지 않는다
     rec.onerror = function (ev) { if (voice.rec === rec) handleSpeechError(ev.error); };
-    rec.onend = function () {
-      if (voice.rec !== rec) return;
-      if (voice.want && voice.restarts < 60) {
-        voice.restarts++;
-        try { rec.start(); return; } catch (e) { voice.want = false; }
-      }
-      voice.rec = null; voice.mode = null; voice.fieldKey = null;
-      resetVoiceUI();
-    };
+    rec.onend = onSpeechEnd(rec);
     try { rec.start(); } catch (e) { handleSpeechError('start-failed'); }
     setListeningUI();
   }
@@ -1635,7 +1786,7 @@
     var form = currentForm();
     voiceHint.textContent = form.speechHint;
     pasteText.placeholder = form.pastePlaceholder;
-    voice.transcript = '';
+    voice.transcript = ''; voice.interim = '';
     liveText.hidden = true; liveText.innerHTML = '';
     hideResult();
     autosizeForm(form);
@@ -1818,7 +1969,7 @@
   }
 
   function init() {
-    voiceCard = $('voiceCard'); bigMic = $('bigMic'); voiceStatus = $('voiceStatus'); voiceHint = $('voiceHint');
+    voiceCard = $('voiceCard'); bigMic = $('bigMic'); bigMicText = $('bigMicText'); voiceStatus = $('voiceStatus'); voiceHint = $('voiceHint');
     liveText = $('liveText'); resultBar = $('resultBar'); resultChips = $('resultChips'); resultRaw = $('resultRaw');
     unsupportedNotice = $('unsupportedNotice'); pasteBox = $('pasteBox'); pasteText = $('pasteText');
     distributeBtn = $('distributeBtn');
@@ -1863,9 +2014,12 @@
     temporalDisplay: temporalDisplay, findDateSpan: findDateSpan, scanDates: scanDates,
     extractPlace: extractPlace, extractPeople: extractPeople, extractWho: extractWho,
     splitClauses: splitClauses, splitSentences: splitSentences,
+    mergeSpeechText: mergeSpeechText, collapseSpeechDup: collapseSpeechDup, combineSpeech: combineSpeech,
+    markSpeechBoundaries: markSpeechBoundaries,
     sheetHTML: sheetHTML, FORMS: FORMS, state: state,
     getHistory: function () { return history.slice(); },
     snapshotForm: snapshotForm,
+    get voice() { return voice; },
     get speechSupported() { return speechSupported; }
   };
 })();

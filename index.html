@@ -70,10 +70,11 @@
     <div class="voice-top">
       <div class="voice-copy">
         <h2 id="voiceTitle">말로 채우기</h2>
-        <p class="voice-desc">큰 마이크를 누르고 <strong>아무렇게나</strong> 말씀하세요. 서식의 알맞은 칸에 자동으로 정리해 드려요.</p>
+        <p class="voice-desc">큰 마이크를 누르고 <strong>아무렇게나</strong> 말씀하세요. 말씀하시는 동안에는 서식에 넣지 않고 미리보기만 보여 드려요. <strong>‘말하기 끝 · 정리하기’</strong>를 누르면 한 번에 정리해 알맞은 칸에 채워 드려요.</p>
       </div>
       <button type="button" id="bigMic" class="big-mic" aria-label="전체 말로 채우기 시작" aria-pressed="false">
         <svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-mic"/></svg>
+        <span class="big-mic-text" id="bigMicText" hidden>말하기 끝 · 정리하기</span>
       </button>
     </div>
     <div class="voice-status" id="voiceStatus" role="status" aria-live="polite" data-kind="idle">마이크를 누르고 말씀하세요</div>

@@ -1,5 +1,5 @@
 /* 말로 쓰는 보고서 — 서비스 워커: 앱 파일을 기기에 캐시해 오프라인에서도 열리게 한다. */
-var CACHE_NAME = 'malro-report-v2';
+var CACHE_NAME = 'malro-report-v3';
 var ASSETS = [
   './',
   './index.html',
