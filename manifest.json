@@ -1,0 +1,26 @@
+{
+  "name": "말로 쓰는 보고서",
+  "short_name": "말로 쓰는 보고서",
+  "description": "회의록 · 출장보고서 · 업무일지를 말로 뚝딱! 무료 음성 공문서 앱. 입력한 내용은 기기에서만 처리되고 한글(.hwpx)·PDF로 저장됩니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F5F9",
+  "theme_color": "#0B2545",
+  "categories": ["productivity", "business", "utilities"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "회의록 쓰기", "short_name": "회의록", "url": "./index.html?form=meeting", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "출장보고서 쓰기", "short_name": "출장보고서", "url": "./index.html?form=trip", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "업무일지 쓰기", "short_name": "업무일지", "url": "./index.html?form=daily", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}
